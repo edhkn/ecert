@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Self E-Certificate Portal</title>
-  <!-- Updated @cantoo/pdf-lib v2.1.0 with native PDF encryption support -->
-  <script src="https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.1.0/dist/pdf-lib.min.js"></script>
+  <!-- Standard pdf-lib + pdf-encrypt-lite for reliable browser PDF password protection -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-encrypt-lite@1.1.0/dist/pdf-encrypt-lite.umd.min.js"></script>
   
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
@@ -136,6 +137,26 @@
       btn.innerText = 'Generate & Email E-Certificate';
     }
 
+    // Helper: Convert Base64 string to Uint8Array
+    function base64ToUint8Array(base64) {
+      const binaryString = atob(base64);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    // Helper: Convert Uint8Array back to Base64 string
+    function uint8ArrayToBase64(bytes) {
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
     async function callBackend(payload) {
       const response = await fetch(WEB_APP_URL, {
         method: 'POST',
@@ -174,19 +195,21 @@
 
         btn.innerText = 'Encrypting PDF & Sending Email...';
 
-        // Step 2: Encrypt PDF with Last 6 Digits of MyKad
-        const pdfDoc = await PDFLib.PDFDocument.load(genResponse.rawPdfBase64);
-        await pdfDoc.encrypt({
-          userPassword: genResponse.userData.password,
-          ownerPassword: genResponse.userData.password + '_ADMIN',
-          permissions: {
-            printing: 'highResolution',
-            modifying: false,
-            copying: false
-          }
-        });
+        // Step 2: Encrypt PDF with Last 6 Digits of MyKad using pdf-encrypt-lite
+        const rawPdfBytes = base64ToUint8Array(genResponse.rawPdfBase64);
+        const encryptFn = window.pdfEncryptLite?.encryptPDF || window.encryptPDF;
+        
+        if (!encryptFn) {
+          throw new Error('Encryption library failed to load. Please refresh the page and try again.');
+        }
 
-        const encryptedBase64 = await pdfDoc.saveAsBase64();
+        const encryptedPdfBytes = await encryptFn(
+          rawPdfBytes,
+          genResponse.userData.password,
+          genResponse.userData.password + '_ADMIN'
+        );
+
+        const encryptedBase64 = uint8ArrayToBase64(encryptedPdfBytes);
 
         // Step 3: Send Encrypted PDF to Google Drive & Email
         const saveResponse = await callBackend({
