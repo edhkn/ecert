@@ -4,10 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Self E-Certificate Portal</title>
-  <!-- Standard pdf-lib + pdf-encrypt-lite for reliable browser PDF password protection -->
-  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/pdf-encrypt-lite@1.1.0/dist/pdf-encrypt-lite.umd.min.js"></script>
-  
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body {
@@ -104,7 +100,7 @@
     <h1>Self E-Certificate Portal</h1>
     <p>Enter your registered <strong>MyKad Number</strong> below. Your certificate will be generated and emailed directly to you.</p>
     
-    <form id="certForm" onsubmit="processCertificate(event)">
+    <form id="certForm">
       <div class="input-group">
         <label for="mykadInput">MyKad Number (12 Digits)</label>
         <input type="text" id="mykadInput" placeholder="e.g. 950101-02-5432" required>
@@ -120,7 +116,10 @@
     <div id="status"></div>
   </div>
 
-  <script>
+  <!-- ES Module import guarantees reliable loading on GitHub Pages -->
+  <script type="module">
+    import { encryptPDF } from 'https://esm.sh/pdf-encrypt-lite@1.1.0';
+
     const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwu9ZiYXTuPTzwlOWh3P-qkF8hcdlRdjXoieRoHL3HHHDjUw66Eq0XXm_BpAp3qZQyTiw/exec';
 
     function showStatus(msg, isSuccess) {
@@ -137,7 +136,6 @@
       btn.innerText = 'Generate & Email E-Certificate';
     }
 
-    // Helper: Convert Base64 string to Uint8Array
     function base64ToUint8Array(base64) {
       const binaryString = atob(base64);
       const bytes = new Uint8Array(binaryString.length);
@@ -147,7 +145,6 @@
       return bytes;
     }
 
-    // Helper: Convert Uint8Array back to Base64 string
     function uint8ArrayToBase64(bytes) {
       let binary = '';
       const chunkSize = 0x8000;
@@ -168,7 +165,7 @@
       return await response.json();
     }
 
-    async function processCertificate(e) {
+    document.getElementById('certForm').addEventListener('submit', async function(e) {
       e.preventDefault();
       const mykad = document.getElementById('mykadInput').value;
       const btn = document.getElementById('submitBtn');
@@ -195,15 +192,9 @@
 
         btn.innerText = 'Encrypting PDF & Sending Email...';
 
-        // Step 2: Encrypt PDF with Last 6 Digits of MyKad using pdf-encrypt-lite
+        // Step 2: Encrypt PDF with Last 6 Digits of MyKad
         const rawPdfBytes = base64ToUint8Array(genResponse.rawPdfBase64);
-        const encryptFn = window.pdfEncryptLite?.encryptPDF || window.encryptPDF;
-        
-        if (!encryptFn) {
-          throw new Error('Encryption library failed to load. Please refresh the page and try again.');
-        }
-
-        const encryptedPdfBytes = await encryptFn(
+        const encryptedPdfBytes = await encryptPDF(
           rawPdfBytes,
           genResponse.userData.password,
           genResponse.userData.password + '_ADMIN'
@@ -229,7 +220,7 @@
         resetUI();
         showStatus('Connection or Processing Error: ' + err.message, false);
       }
-    }
+    });
   </script>
 
 </body>
