@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Self E-Certificate Portal</title>
-  <!-- Library for PDF Password Encryption -->
-  <script src="https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <!-- Updated @cantoo/pdf-lib v2.1.0 with native PDF encryption support -->
+  <script src="https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.1.0/dist/pdf-lib.min.js"></script>
   
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
@@ -120,7 +120,6 @@
   </div>
 
   <script>
-    // Your Deployed Google Apps Script Web App URL
     const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwu9ZiYXTuPTzwlOWh3P-qkF8hcdlRdjXoieRoHL3HHHDjUw66Eq0XXm_BpAp3qZQyTiw/exec';
 
     function showStatus(msg, isSuccess) {
@@ -141,7 +140,6 @@
       const response = await fetch(WEB_APP_URL, {
         method: 'POST',
         headers: {
-          // text/plain avoids CORS preflight issues with Google Apps Script
           'Content-Type': 'text/plain;charset=utf-8'
         },
         body: JSON.stringify(payload)
@@ -178,7 +176,7 @@
 
         // Step 2: Encrypt PDF with Last 6 Digits of MyKad
         const pdfDoc = await PDFLib.PDFDocument.load(genResponse.rawPdfBase64);
-        pdfDoc.encrypt({
+        await pdfDoc.encrypt({
           userPassword: genResponse.userData.password,
           ownerPassword: genResponse.userData.password + '_ADMIN',
           permissions: {
