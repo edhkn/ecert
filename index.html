@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Self E-Certificate Portal</title>
+  <!-- Library for PDF Password Encryption -->
+  <script src="https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: linear-gradient(135deg, #0f2942 0%, #1e4e79 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 460px;
+      padding: 40px 30px;
+      border-radius: 14px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.28);
+      text-align: center;
+    }
+    .icon { font-size: 48px; margin-bottom: 10px; }
+    h1 { color: #0f2942; font-size: 24px; margin: 0 0 10px 0; }
+    p { color: #555555; font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
+    .input-group { margin-bottom: 18px; text-align: left; }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f2942;
+      margin-bottom: 6px;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 14px;
+      border: 1.5px solid #cbd5e0;
+      border-radius: 8px;
+      font-size: 16px;
+      outline: none;
+      text-align: center;
+      letter-spacing: 1px;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus { border-color: #1e4e79; }
+    button {
+      width: 100%;
+      padding: 14px;
+      background-color: #0f2942;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    button:hover { background-color: #1e4e79; }
+    button:disabled { background-color: #a0aec0; cursor: not-allowed; }
+    .note {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #64748b;
+      background: #f8fafc;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+    }
+    #status {
+      margin-top: 20px;
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none;
+      line-height: 1.5;
+    }
+    .success { background-color: #def7ec; color: #03543f; border: 1px solid #31c48d; }
+    .error { background-color: #fde8e8; color: #9b1c1c; border: 1px solid #f98080; }
+    .loader {
+      display: none;
+      margin: 18px auto 0;
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #0f2942;
+      border-radius: 50%;
+      width: 30px;
+      height: 30px;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <div class="icon">🎓</div>
+    <h1>Self E-Certificate Portal</h1>
+    <p>Enter your registered <strong>MyKad Number</strong> below. Your certificate will be generated and emailed directly to you.</p>
+    
+    <form id="certForm" onsubmit="processCertificate(event)">
+      <div class="input-group">
+        <label for="mykadInput">MyKad Number (12 Digits)</label>
+        <input type="text" id="mykadInput" placeholder="e.g. 950101-02-5432" required>
+      </div>
+      <button type="submit" id="submitBtn">Generate & Email E-Certificate</button>
+    </form>
+
+    <div class="note">
+      🔒 <strong>PDF Password Protection:</strong> Your generated PDF will be locked using the <strong>last 6 digits</strong> of your MyKad number.
+    </div>
+
+    <div class="loader" id="loader"></div>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    // Your Deployed Google Apps Script Web App URL
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwu9ZiYXTuPTzwlOWh3P-qkF8hcdlRdjXoieRoHL3HHHDjUw66Eq0XXm_BpAp3qZQyTiw/exec';
+
+    function showStatus(msg, isSuccess) {
+      const statusDiv = document.getElementById('status');
+      statusDiv.style.display = 'block';
+      statusDiv.className = isSuccess ? 'success' : 'error';
+      statusDiv.innerText = msg;
+    }
+
+    function resetUI() {
+      document.getElementById('loader').style.display = 'none';
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = false;
+      btn.innerText = 'Generate & Email E-Certificate';
+    }
+
+    async function callBackend(payload) {
+      const response = await fetch(WEB_APP_URL, {
+        method: 'POST',
+        headers: {
+          // text/plain avoids CORS preflight issues with Google Apps Script
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(payload)
+      });
+      return await response.json();
+    }
+
+    async function processCertificate(e) {
+      e.preventDefault();
+      const mykad = document.getElementById('mykadInput').value;
+      const btn = document.getElementById('submitBtn');
+      const loader = document.getElementById('loader');
+      const statusDiv = document.getElementById('status');
+
+      btn.disabled = true;
+      btn.innerText = 'Verifying & Merging Template...';
+      loader.style.display = 'block';
+      statusDiv.style.display = 'none';
+
+      try {
+        // Step 1: Verify MyKad & get merged PDF Base64 from Google Docs template
+        const genResponse = await callBackend({
+          action: 'generate',
+          mykad: mykad
+        });
+
+        if (!genResponse.success) {
+          resetUI();
+          showStatus(genResponse.message, false);
+          return;
+        }
+
+        btn.innerText = 'Encrypting PDF & Sending Email...';
+
+        // Step 2: Encrypt PDF with Last 6 Digits of MyKad
+        const pdfDoc = await PDFLib.PDFDocument.load(genResponse.rawPdfBase64);
+        pdfDoc.encrypt({
+          userPassword: genResponse.userData.password,
+          ownerPassword: genResponse.userData.password + '_ADMIN',
+          permissions: {
+            printing: 'highResolution',
+            modifying: false,
+            copying: false
+          }
+        });
+
+        const encryptedBase64 = await pdfDoc.saveAsBase64();
+
+        // Step 3: Send Encrypted PDF to Google Drive & Email
+        const saveResponse = await callBackend({
+          action: 'saveAndEmail',
+          encryptedBase64: encryptedBase64,
+          userData: genResponse.userData
+        });
+
+        resetUI();
+        showStatus(saveResponse.message, saveResponse.success);
+
+        if (saveResponse.success) {
+          document.getElementById('certForm').reset();
+        }
+
+      } catch (err) {
+        resetUI();
+        showStatus('Connection or Processing Error: ' + err.message, false);
+      }
+    }
+  </script>
+
+</body>
+</html>
